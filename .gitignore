@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+dist/
+build/
+
+# Model weights and checkpoints
+*.pth
+*.pt
+*.ckpt
+
+# Logs and temporary files
+*.log
+stderr*.log
+
+# Visualization results (large image folders)
+visualize/
+saved_results/
+
+# Experiment archives (keep code, skip large binary outputs)
+exp_*/visualizations/
+exp_*/checkpoints/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Environment
+.env

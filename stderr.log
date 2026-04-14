@@ -1,0 +1,22 @@
+Device: cuda:0
+Categories: ['glass-insulator']
+Total: 1 categories
+
+[1/1] Processing: glass-insulator
+===== glass-insulator =====
+glass-insulator: train=2298, test=671, batch=16
+glass-insulator: iter [99/500], loss:0.3003
+glass-insulator: iter [199/500], loss:0.1293
+glass-insulator: iter [299/500], loss:0.1087
+glass-insulator: iter [399/500], loss:0.1000
+glass-insulator: iter [499/500], loss:0.0937
+Traceback (most recent call last):
+  File "D:\code\Dinomaly\dinomaly_insplad.py", line 286, in <module>
+    result = train(item, print_fn)
+  File "D:\code\Dinomaly\dinomaly_insplad.py", line 222, in train
+    results = evaluation_batch(model, test_dataloader, device, max_ratio=0.01, resize_mask=256)
+  File "D:\code\Dinomaly\utils.py", line 397, in evaluation_batch
+    aupro_px = compute_pro(gt_list_px, pr_list_px)
+  File "D:\code\Dinomaly\utils.py", line 665, in compute_pro
+    assert set(masks.flatten()) == {0, 1}, "set(masks.flatten()) must be {0, 1}"
+AssertionError: set(masks.flatten()) must be {0, 1}

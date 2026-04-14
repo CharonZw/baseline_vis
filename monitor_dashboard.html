@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>训练监控面板 - Dinomaly</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #0f1117;
+    --card: #1a1d27;
+    --border: #2a2d3a;
+    --text: #e0e0e0;
+    --text-dim: #888;
+    --green: #00e676;
+    --blue: #448aff;
+    --orange: #ff9100;
+    --red: #ff5252;
+    --purple: #b388ff;
+    --cyan: #18ffff;
+  }
+  body {
+    font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 20px;
+  }
+  .header {
+    text-align: center;
+    margin-bottom: 24px;
+    padding: 16px;
+    background: linear-gradient(135deg, #1a1d27, #252836);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+  }
+  .header h1 {
+    font-size: 28px;
+    font-weight: 700;
+    background: linear-gradient(135deg, var(--blue), var(--cyan));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .header .subtitle {
+    color: var(--text-dim);
+    font-size: 14px;
+    margin-top: 4px;
+  }
+  .header .refresh-info {
+    color: var(--green);
+    font-size: 12px;
+    margin-top: 8px;
+  }
+  .header .refresh-info.error {
+    color: var(--red);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+    gap: 20px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    transition: border-color 0.3s;
+  }
+  .card:hover { border-color: var(--blue); }
+  .card-title {
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card-title .icon { font-size: 20px; }
+  .card-title .live {
+    width: 8px; height: 8px;
+    background: var(--green);
+    border-radius: 50%;
+    animation: pulse 1.5s infinite;
+    margin-left: auto;
+  }
+  .card-title .live.off { background: var(--red); animation: none; }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* GPU 进度条 */
+  .metric {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    font-size: 14px;
+  }
+  .metric-label { color: var(--text-dim); }
+  .metric-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .bar-container {
+    width: 100%;
+    height: 8px;
+    background: #2a2d3a;
+    border-radius: 4px;
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.8s ease, background 0.3s;
+    min-width: 0;
+  }
+  .bar-fill.green { background: linear-gradient(90deg, #00c853, #00e676); }
+  .bar-fill.blue { background: linear-gradient(90deg, #2962ff, #448aff); }
+  .bar-fill.orange { background: linear-gradient(90deg, #e65100, #ff9100); }
+  .bar-fill.red { background: linear-gradient(90deg, #c62828, #ff5252); }
+  .bar-fill.purple { background: linear-gradient(90deg, #7c4dff, #b388ff); }
+
+  /* 训练进度 */
+  .progress-ring-container {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    margin: 12px 0;
+  }
+  .progress-ring {
+    position: relative;
+    width: 100px;
+    height: 100px;
+    flex-shrink: 0;
+  }
+  .progress-ring svg { transform: rotate(-90deg); }
+  .progress-ring circle {
+    fill: none;
+    stroke-width: 8;
+    stroke-linecap: round;
+  }
+  .progress-ring .bg { stroke: #2a2d3a; }
+  .progress-ring .fg {
+    stroke: var(--cyan);
+    stroke-dasharray: 251;
+    stroke-dashoffset: 251;
+    transition: stroke-dashoffset 1s ease, stroke 0.3s;
+  }
+  .progress-text {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 22px;
+    font-weight: 700;
+  }
+  .progress-details { flex: 1; }
+  .progress-details .cat-name {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+  .progress-details .iter-info {
+    color: var(--text-dim);
+    font-size: 13px;
+    margin-bottom: 4px;
+  }
+
+  /* 类别列表 */
+  .cat-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+  .cat-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    background: #1e2130;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .cat-item .cat-status {
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  .cat-item .cat-status.done { background: rgba(0,230,118,0.15); color: var(--green); }
+  .cat-item .cat-status.running { background: rgba(68,138,255,0.15); color: var(--blue); }
+  .cat-item .cat-status.pending { background: rgba(128,128,128,0.15); color: var(--text-dim); }
+  .cat-item .cat-metrics {
+    flex: 1;
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .cat-item .cat-metrics span { font-variant-numeric: tabular-nums; }
+
+  /* 日志区 */
+  .log-box {
+    background: #0d0f14;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    max-height: 300px;
+    overflow-y: auto;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 12px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-all;
+    color: var(--text-dim);
+  }
+  .log-box::-webkit-scrollbar { width: 6px; }
+  .log-box::-webkit-scrollbar-track { background: transparent; }
+  .log-box::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  .log-box .highlight { color: var(--green); font-weight: 600; }
+  .log-box .warn { color: var(--orange); }
+  .log-box .error { color: var(--red); }
+
+  /* 结果表格 */
+  .result-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .result-table th {
+    text-align: left;
+    padding: 8px 10px;
+    background: #1e2130;
+    color: var(--text-dim);
+    font-weight: 600;
+    font-size: 12px;
+  }
+  .result-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid #1e2130;
+    font-variant-numeric: tabular-nums;
+  }
+  .result-table tr:hover td { background: #1e2130; }
+  .best { color: var(--green); font-weight: 700; }
+
+  /* 磁盘 */
+  .disk-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .disk-icon { font-size: 24px; flex-shrink: 0; }
+  .disk-info { flex: 1; }
+  .disk-label { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  .disk-detail { font-size: 12px; color: var(--text-dim); }
+
+  /* 状态标签 */
+  .status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .status-badge.idle { background: rgba(128,128,128,0.15); color: var(--text-dim); }
+  .status-badge.training { background: rgba(68,138,255,0.15); color: var(--blue); }
+  .status-badge.evaluating { background: rgba(179,136,255,0.15); color: var(--purple); }
+  .status-badge.visualizing { background: rgba(255,145,0,0.15); color: var(--orange); }
+  .status-badge.done { background: rgba(0,230,118,0.15); color: var(--green); }
+
+  /* full-width card */
+  .full-width { grid-column: 1 / -1; }
+
+  @media (max-width: 768px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>⚡ 训练监控面板</h1>
+  <div class="subtitle">Dinomaly · Real-IAD · RTX 3090</div>
+  <div class="refresh-info" id="refreshInfo">连接中...</div>
+</div>
+
+<div class="grid">
+
+  <!-- 训练进度 -->
+  <div class="card">
+    <div class="card-title">
+      <span class="icon">📊</span> 训练进度
+      <div class="live off" id="liveIndicator"></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <span id="statusBadge" class="status-badge idle">空闲</span>
+      <span id="totalProgressLabel" style="font-size:13px;color:var(--text-dim)">总进度: 0%</span>
+    </div>
+    <div class="bar-container" style="height:12px;margin-bottom:16px">
+      <div class="bar-fill purple" id="totalProgressBar" style="width:0%"></div>
+    </div>
+    <div class="cat-list" id="catList"></div>
+  </div>
+
+  <!-- 当前类别进度 -->
+  <div class="card">
+    <div class="card-title">
+      <span class="icon">🔄</span> 当前训练
+    </div>
+    <div class="progress-ring-container">
+      <div class="progress-ring">
+        <svg viewBox="0 0 100 100">
+          <circle class="bg" cx="50" cy="50" r="40"/>
+          <circle class="fg" id="iterRing" cx="50" cy="50" r="40"/>
+        </svg>
+        <div class="progress-text" id="iterPercent">0%</div>
+      </div>
+      <div class="progress-details">
+        <div class="cat-name" id="currentCatName">--</div>
+        <div class="iter-info" id="currentIterInfo">等待开始...</div>
+        <div class="iter-info" id="currentLossInfo">Loss: --</div>
+      </div>
+    </div>
+    <div class="bar-container" style="height:6px;margin-top:8px">
+      <div class="bar-fill blue" id="iterBar" style="width:0%"></div>
+    </div>
+    <div style="font-size:12px;color:var(--text-dim);margin-top:8px">
+      每 <span style="color:var(--blue)">500</span> 次迭代评估一次，共 <span style="color:var(--blue)">3</span> 个类别
+    </div>
+  </div>
+
+  <!-- GPU 状态 -->
+  <div class="card">
+    <div class="card-title">
+      <span class="icon">🎮</span> GPU 状态
+    </div>
+    <div id="gpuContent">
+      <div class="metric"><span class="metric-label">显卡</span><span class="metric-value" id="gpuName">--</span></div>
+      <div class="metric"><span class="metric-label">GPU 利用率</span><span class="metric-value" id="gpuUtil">--</span></div>
+      <div class="bar-container"><div class="bar-fill green" id="gpuUtilBar" style="width:0%"></div></div>
+      <div class="metric"><span class="metric-label">显存使用</span><span class="metric-value" id="gpuMem">--</span></div>
+      <div class="bar-container"><div class="bar-fill blue" id="gpuMemBar" style="width:0%"></div></div>
+      <div class="metric"><span class="metric-label">温度</span><span class="metric-value" id="gpuTemp">--</span></div>
+      <div class="bar-container"><div class="bar-fill orange" id="gpuTempBar" style="width:0%"></div></div>
+      <div class="metric"><span class="metric-label">功耗</span><span class="metric-value" id="gpuPower">--</span></div>
+    </div>
+  </div>
+
+  <!-- 实验结果 -->
+  <div class="card">
+    <div class="card-title">
+      <span class="icon">🏆</span> 实验结果
+    </div>
+    <table class="result-table" id="resultTable">
+      <thead>
+        <tr>
+          <th>类别</th>
+          <th>I-AUROC</th>
+          <th>P-AUROC</th>
+          <th>P-AUPRO</th>
+        </tr>
+      </thead>
+      <tbody id="resultBody">
+        <tr><td colspan="4" style="text-align:center;color:var(--text-dim);padding:20px">等待训练完成...</td></tr>
+      </tbody>
+    </table>
+    <div id="meanResult" style="margin-top:12px;display:none">
+      <div class="metric">
+        <span class="metric-label" style="font-weight:600;color:var(--cyan)">平均</span>
+        <span class="metric-value" id="meanValue" style="color:var(--cyan)">--</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 磁盘空间 -->
+  <div class="card">
+    <div class="card-title">
+      <span class="icon">💾</span> 磁盘空间
+    </div>
+    <div id="diskContent"></div>
+  </div>
+
+  <!-- 实时日志 -->
+  <div class="card full-width">
+    <div class="card-title">
+      <span class="icon">📜</span> 实时日志
+      <span style="margin-left:auto;font-size:12px;color:var(--text-dim)">自动刷新 · 最近 30 行</span>
+    </div>
+    <div class="log-box" id="logBox">等待数据...</div>
+  </div>
+
+</div>
+
+<script>
+const TOTAL_ITERS = 500;
+const CATEGORIES = ["audiojack", "transistor1", "vcpill"];
+const REFRESH_INTERVAL = 2000; // 2秒刷新
+
+let lastLogLines = [];
+
+function colorByValue(val, thresholds) {
+  if (val >= thresholds[0]) return 'green';
+  if (val >= thresholds[1]) return 'blue';
+  if (val >= thresholds[2]) return 'orange';
+  return 'red';
+}
+
+function updateUI(data) {
+  // 更新连接状态
+  const ri = document.getElementById('refreshInfo');
+  ri.textContent = `最后更新: ${data.timestamp} · 每 ${REFRESH_INTERVAL/1000}s 刷新`;
+  ri.classList.remove('error');
+
+  // GPU
+  const gpu = data.gpu;
+  if (gpu) {
+    document.getElementById('gpuName').textContent = gpu.name;
+    document.getElementById('gpuUtil').textContent = gpu.gpu_util + '%';
+    const utilBar = document.getElementById('gpuUtilBar');
+    utilBar.style.width = gpu.gpu_util + '%';
+    utilBar.className = 'bar-fill ' + (gpu.gpu_util > 80 ? 'green' : gpu.gpu_util > 30 ? 'blue' : 'orange');
+
+    const memPct = Math.round(gpu.mem_used / gpu.mem_total * 100);
+    document.getElementById('gpuMem').textContent = `${gpu.mem_used} / ${gpu.mem_total} MiB (${memPct}%)`;
+    const memBar = document.getElementById('gpuMemBar');
+    memBar.style.width = memPct + '%';
+    memBar.className = 'bar-fill ' + (memPct > 80 ? 'red' : memPct > 50 ? 'blue' : 'green');
+
+    document.getElementById('gpuTemp').textContent = gpu.temperature + '°C';
+    const tempBar = document.getElementById('gpuTempBar');
+    tempBar.style.width = Math.min(gpu.temperature / 90 * 100, 100) + '%';
+    tempBar.className = 'bar-fill ' + (gpu.temperature > 80 ? 'red' : gpu.temperature > 60 ? 'orange' : 'green');
+
+    document.getElementById('gpuPower').textContent = `${gpu.power_draw} / ${gpu.power_limit} W`;
+  }
+
+  // 训练日志
+  const log = data.log;
+  const li = document.getElementById('liveIndicator');
+
+  // 状态标签
+  const badge = document.getElementById('statusBadge');
+  const statusMap = {
+    idle: ['空闲', 'idle'],
+    training: ['训练中', 'training'],
+    evaluating: ['评估中', 'evaluating'],
+    visualizing: ['生成可视化', 'visualizing'],
+    done: ['已完成 ✓', 'done']
+  };
+  const [statusText, statusClass] = statusMap[log.status] || ['未知', 'idle'];
+  badge.textContent = statusText;
+  badge.className = 'status-badge ' + statusClass;
+
+  li.className = log.status === 'training' || log.status === 'evaluating' ? 'live' : 'live off';
+
+  // 总进度
+  document.getElementById('totalProgressLabel').textContent = `总进度: ${log.total_progress}%`;
+  document.getElementById('totalProgressBar').style.width = log.total_progress + '%';
+
+  // 类别列表
+  const catList = document.getElementById('catList');
+  const completedCatNames = log.results.map(r => r.category);
+  let catHTML = '';
+  CATEGORIES.forEach(cat => {
+    let status, metricsHTML;
+    const result = log.results.find(r => r.category === cat);
+    if (result) {
+      status = '<div class="cat-status done">✓</div>';
+      metricsHTML = `
+        <div class="cat-metrics">
+          <span>I-AUROC: <b>${result.i_auroc.toFixed(4)}</b></span>
+          <span>P-AUROC: <b>${result.p_auroc.toFixed(4)}</b></span>
+          <span>P-AUPRO: <b>${result.p_aupro.toFixed(4)}</b></span>
+        </div>`;
+    } else if (cat === log.current_category) {
+      status = '<div class="cat-status running">⏳</div>';
+      metricsHTML = `
+        <div class="cat-metrics">
+          <span>迭代: ${log.current_iter}/${TOTAL_ITERS}</span>
+          ${log.current_loss ? `<span>Loss: ${log.current_loss.toFixed(4)}</span>` : ''}
+        </div>`;
+    } else {
+      status = '<div class="cat-status pending">○</div>';
+      metricsHTML = '<div class="cat-metrics"><span style="color:var(--text-dim)">等待中</span></div>';
+    }
+    catHTML += `<div class="cat-item">${status}<b style="width:100px">${cat}</b>${metricsHTML}</div>`;
+  });
+  catList.innerHTML = catHTML;
+
+  // 当前训练环形进度
+  const iterPct = log.current_iter > 0 ? Math.round(log.current_iter / TOTAL_ITERS * 100) : 0;
+  const circumference = 2 * Math.PI * 40; // r=40
+  const offset = circumference - (iterPct / 100) * circumference;
+  const ring = document.getElementById('iterRing');
+  ring.style.strokeDasharray = circumference;
+  ring.style.strokeDashoffset = offset;
+  ring.style.stroke = log.status === 'done' ? 'var(--green)' : 'var(--cyan)';
+  document.getElementById('iterPercent').textContent = iterPct + '%';
+  document.getElementById('currentCatName').textContent = log.current_category || '--';
+  document.getElementById('currentIterInfo').textContent = log.current_category
+    ? `迭代 ${log.current_iter} / ${TOTAL_ITERS}`
+    : '等待开始...';
+  document.getElementById('currentLossInfo').textContent = log.current_loss != null
+    ? `Loss: ${log.current_loss.toFixed(4)}`
+    : 'Loss: --';
+  document.getElementById('iterBar').style.width = iterPct + '%';
+
+  // 结果表格
+  if (log.results.length > 0) {
+    let tbody = '';
+    let bestIAUROC = 0, bestPAUROC = 0, bestPAUPRO = 0;
+    log.results.forEach(r => {
+      if (r.i_auroc > bestIAUROC) bestIAUROC = r.i_auroc;
+      if (r.p_auroc > bestPAUROC) bestPAUROC = r.p_auroc;
+      if (r.p_aupro > bestPAUPRO) bestPAUPRO = r.p_aupro;
+    });
+    log.results.forEach(r => {
+      tbody += `<tr>
+        <td><b>${r.category}</b></td>
+        <td class="${r.i_auroc === bestIAUROC ? 'best' : ''}">${r.i_auroc.toFixed(4)}</td>
+        <td class="${r.p_auroc === bestPAUROC ? 'best' : ''}">${r.p_auroc.toFixed(4)}</td>
+        <td class="${r.p_aupro === bestPAUPRO ? 'best' : ''}">${r.p_aupro.toFixed(4)}</td>
+      </tr>`;
+    });
+    document.getElementById('resultBody').innerHTML = tbody;
+
+    // 平均值
+    const n = log.results.length;
+    const meanI = log.results.reduce((s, r) => s + r.i_auroc, 0) / n;
+    const meanP = log.results.reduce((s, r) => s + r.p_auroc, 0) / n;
+    const meanPro = log.results.reduce((s, r) => s + r.p_aupro, 0) / n;
+    document.getElementById('meanValue').textContent =
+      `I-AUROC: ${meanI.toFixed(4)} · P-AUROC: ${meanP.toFixed(4)} · P-AUPRO: ${meanPro.toFixed(4)}`;
+    document.getElementById('meanResult').style.display = 'block';
+  }
+
+  // 日志
+  if (log.raw_lines && log.raw_lines.length > 0) {
+    const logBox = document.getElementById('logBox');
+    let html = '';
+    log.raw_lines.forEach(line => {
+      let cls = '';
+      let text = line.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      if (text.includes('Mean:') || text.includes('I-Auroc:')) cls = 'highlight';
+      else if (text.includes('Warning') || text.includes('warn')) cls = 'warn';
+      else if (text.includes('Error') || text.includes('error') || text.includes('Traceback')) cls = 'error';
+      html += `<div class="${cls}">${text}</div>`;
+    });
+    logBox.innerHTML = html;
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  // 磁盘
+  if (data.disks && data.disks.length > 0) {
+    let diskHTML = '';
+    data.disks.forEach(d => {
+      const pct = d.used_percent;
+      const barColor = pct > 90 ? 'red' : pct > 70 ? 'orange' : 'green';
+      const icon = pct > 90 ? '🔴' : pct > 70 ? '🟡' : '🟢';
+      diskHTML += `
+        <div class="disk-item">
+          <div class="disk-icon">${icon}</div>
+          <div class="disk-info">
+            <div class="disk-label">${d.drive}</div>
+            <div class="disk-detail">${d.free_gb} GB 可用 / ${d.total_gb} GB 总计 (${pct}% 已用)</div>
+            <div class="bar-container" style="margin-top:4px;height:6px">
+              <div class="bar-fill ${barColor}" style="width:${pct}%"></div>
+            </div>
+          </div>
+        </div>`;
+    });
+    document.getElementById('diskContent').innerHTML = diskHTML;
+  }
+}
+
+async function fetchStatus() {
+  try {
+    const resp = await fetch('/api/status');
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const data = await resp.json();
+    updateUI(data);
+  } catch (e) {
+    document.getElementById('refreshInfo').textContent = '连接失败: ' + e.message + ' · 2秒后重试';
+    document.getElementById('refreshInfo').classList.add('error');
+    document.getElementById('liveIndicator').className = 'live off';
+  }
+}
+
+// 启动
+fetchStatus();
+setInterval(fetchStatus, REFRESH_INTERVAL);
+</script>
+
+</body>
+</html>
